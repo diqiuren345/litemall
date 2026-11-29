@@ -128,4 +128,33 @@ public class CouponVerifyService {
         return cartMap;
     }
 
+    /**
+     * 演示用：故意提交一个"写得很像样、但完全没被测到"的方法，
+     * 用来验证 CI 的覆盖率门禁确实会变红（实验四 4.4）。
+     *
+     * <p>这个方法有 12 个分支，现有 26 个用例一个都没覆盖，
+     * 加进来后分支覆盖率会掉到 85% 以下。</p>
+     */
+    public String describeCouponChannel(Integer couponId, String channel, Integer userId) {
+        if (couponId == null) {
+            return "couponId 为空";
+        }
+        if (userId == null) {
+            return "userId 为空";
+        }
+        if ("wx".equals(channel)) {
+            return "小程序端";
+        }
+        if ("app".equals(channel)) {
+            return "App 端";
+        }
+        if ("h5".equals(channel)) {
+            return "H5 端";
+        }
+        if ("mini".equals(channel)) {
+            return "其他小程序";
+        }
+        return "未知渠道";
+    }
+
 }
