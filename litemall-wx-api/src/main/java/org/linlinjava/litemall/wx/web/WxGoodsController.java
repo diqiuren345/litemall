@@ -32,6 +32,9 @@ import java.util.concurrent.*;
 @RequestMapping("/wx/goods")
 @Validated
 public class WxGoodsController {
+	/** litemall_search_history.keyword 的列宽 */
+	private static final int SEARCH_HISTORY_KEYWORD_MAX = 63;
+
 	private final Log logger = LogFactory.getLog(WxGoodsController.class);
 
 	@Autowired
@@ -259,9 +262,13 @@ public class WxGoodsController {
 		@Order @RequestParam(defaultValue = "desc") String order) {
 
 		//添加到搜索历史
+		// litemall_search_history.keyword 是 varchar(63)，原实现直接落库，
+		// 超长关键词会抛 MysqlDataTruncation 使整个搜索接口 502（实验三缺陷 D-05）。
+		// 搜索本身不受影响，只把写入历史的值截断。
 		if (userId != null && !StringUtils.isEmpty(keyword)) {
 			LitemallSearchHistory searchHistoryVo = new LitemallSearchHistory();
-			searchHistoryVo.setKeyword(keyword);
+			searchHistoryVo.setKeyword(keyword.length() > SEARCH_HISTORY_KEYWORD_MAX
+					? keyword.substring(0, SEARCH_HISTORY_KEYWORD_MAX) : keyword);
 			searchHistoryVo.setUserId(userId);
 			searchHistoryVo.setFrom("wx");
 			searchHistoryService.save(searchHistoryVo);

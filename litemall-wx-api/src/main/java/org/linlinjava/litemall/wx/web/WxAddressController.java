@@ -24,6 +24,13 @@ import java.util.List;
 @RequestMapping("/wx/address")
 @Validated
 public class WxAddressController extends GetRegionService {
+	/** litemall_address 各列宽度（见 litemall_table.sql） */
+	private static final int NAME_MAX = 63;
+	private static final int TEL_MAX = 20;
+	private static final int AREA_MAX = 63;
+	private static final int AREA_CODE_MAX = 6;
+	private static final int ADDRESS_DETAIL_MAX = 127;
+
 	private final Log logger = LogFactory.getLog(WxAddressController.class);
 
 	@Autowired
@@ -109,6 +116,15 @@ public class WxAddressController extends GetRegionService {
 			return ResponseUtil.badArgument();
 		}
 
+		// litemall_address 各列宽度固定，原实现不做长度校验，
+		// 超长/多字节字段会抛 MysqlDataTruncation，接口直接 502（实验三缺陷 D-06）
+		if (tooLong(name, NAME_MAX) || tooLong(mobile, TEL_MAX)
+				|| tooLong(province, AREA_MAX) || tooLong(city, AREA_MAX)
+				|| tooLong(county, AREA_MAX) || tooLong(areaCode, AREA_CODE_MAX)
+				|| tooLong(detailedAddress, ADDRESS_DETAIL_MAX)) {
+			return ResponseUtil.badArgument();
+		}
+
 		Boolean isDefault = address.getIsDefault();
 		if (isDefault == null) {
 			return ResponseUtil.badArgument();
@@ -182,5 +198,9 @@ public class WxAddressController extends GetRegionService {
 
 		addressService.delete(id);
 		return ResponseUtil.ok();
+	}
+
+	private static boolean tooLong(String value, int max) {
+		return value != null && value.length() > max;
 	}
 }

@@ -181,7 +181,9 @@ public class WxCartController {
             return ResponseUtil.unlogin();
         }
         Integer productId = cart.getProductId();
-        Integer number = cart.getNumber().intValue();
+        // 原实现先 cart.getNumber().intValue() 再判空，number 缺省时直接 NPE（实验三缺陷 D-07）
+        Short rawNumber = cart.getNumber();
+        Integer number = rawNumber == null ? null : rawNumber.intValue();
         Integer goodsId = cart.getGoodsId();
         Integer id = cart.getId();
         if (!ObjectUtils.allNotNull(id, productId, number, goodsId)) {

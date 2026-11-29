@@ -41,6 +41,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -257,6 +258,7 @@ public class WxOrderService {
     private static final String MSG_GROUPON_JOINED = "团购活动已经参加!";
     private static final String MSG_STOCK_NOT_ENOUGH = "下单的商品货品数量大于库存量";
     private static final String MSG_STOCK_DECREASE_FAIL = "商品货品库存减少失败";
+    private static final String MSG_GROUPON_NOT_FOUND = "团购活动不存在";
 
     @Transactional
     public Object submit(Integer userId, String body) {
@@ -335,7 +337,7 @@ public class WxOrderService {
 
         // 12. 核销优惠券
         if (isUseCoupon(param.couponId)) {
-            markCouponUsed(param.userCouponId, orderId);
+            markCouponUsed(userId, param, orderId);
         }
 
         // 13. 团购记录（开团或参团）
@@ -381,6 +383,11 @@ public class WxOrderService {
     }
 
     private Object validateJoinGroupon(Integer userId, SubmitParam param, LitemallGrouponRules rules) {
+        // 参与一个不存在的团：原实现到 createGrouponIfNeeded 才解引用 null 而 NPE（实验三缺陷 D-02）
+        LitemallGroupon baseGroupon = grouponService.queryById(param.grouponLinkId);
+        if (baseGroupon == null) {
+            return ResponseUtil.fail(GROUPON_OFFLINE, MSG_GROUPON_NOT_FOUND);
+        }
         if (grouponService.countGroupon(param.grouponLinkId) >= (rules.getDiscountMember() - 1)) {
             return ResponseUtil.fail(GROUPON_FULL, MSG_GROUPON_FULL);
         }
@@ -399,8 +406,14 @@ public class WxOrderService {
         if (cartId.equals(0)) {
             return cartService.queryByUidAndChecked(userId);
         }
+        LitemallCart cart = cartService.findById(cartId);
+        // 购物车项可能已被并发删除，或 cartId 来自伪造请求。
+        // 原实现直接 add(null)，后续 calcGoodsPrice 取值即 NPE（实验三缺陷 D-01）。
+        if (cart == null) {
+            return Collections.emptyList();
+        }
         List<LitemallCart> goodsList = new ArrayList<>(1);
-        goodsList.add(cartService.findById(cartId));
+        goodsList.add(cart);
         return goodsList;
     }
 
@@ -503,8 +516,24 @@ public class WxOrderService {
         }
     }
 
-    private void markCouponUsed(Integer userCouponId, Integer orderId) {
-        LitemallCouponUser couponUser = couponUserService.findById(userCouponId);
+    /**
+     * 核销优惠券。与 checkCoupon 的定位逻辑保持一致：
+     * userCouponId 查不到时回落到 (userId, couponId)，两处都查不到才放弃，
+     * 避免伪造 userCouponId 直接触发 NPE（实验三缺陷 D-03）。
+     */
+    private void markCouponUsed(Integer userId, SubmitParam param, Integer orderId) {
+        LitemallCouponUser couponUser = couponUserService.findById(param.userCouponId);
+        // findById 不带 userId 条件，若直接把别人的 coupon_user 传进来会被误核销，
+        // 因此归属不符时按"查不到"处理，走下面的回落逻辑。
+        if (couponUser != null && !userId.equals(couponUser.getUserId())) {
+            couponUser = null;
+        }
+        if (couponUser == null) {
+            couponUser = couponUserService.queryOne(userId, param.couponId);
+        }
+        if (couponUser == null) {
+            return;
+        }
         couponUser.setStatus(CouponUserConstant.STATUS_USED);
         couponUser.setUsedTime(LocalDateTime.now());
         couponUser.setOrderId(orderId);
@@ -527,12 +556,16 @@ public class WxOrderService {
         groupon.setRulesId(param.grouponRulesId);
 
         if (param.grouponLinkId != null && param.grouponLinkId > 0) {
+            // validateJoinGroupon 已保证该记录存在；这里再取一次是为了保持方法自身完备，
+            // 取不到时按开新团处理，绝不因 null 解引用而抛出未捕获异常（缺陷 D-02）
             LitemallGroupon baseGroupon = grouponService.queryById(param.grouponLinkId);
-            groupon.setCreatorUserId(baseGroupon.getCreatorUserId());
-            groupon.setGrouponId(param.grouponLinkId);
-            groupon.setShareUrl(baseGroupon.getShareUrl());
-            grouponService.createGroupon(groupon);
-            return param.grouponLinkId;
+            if (baseGroupon != null) {
+                groupon.setCreatorUserId(baseGroupon.getCreatorUserId());
+                groupon.setGrouponId(param.grouponLinkId);
+                groupon.setShareUrl(baseGroupon.getShareUrl());
+                grouponService.createGroupon(groupon);
+                return param.grouponLinkId;
+            }
         }
         groupon.setCreatorUserId(userId);
         groupon.setCreatorUserTime(LocalDateTime.now());

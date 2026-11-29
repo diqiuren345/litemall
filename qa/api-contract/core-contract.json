@@ -1,0 +1,186 @@
+{
+  "meta": {
+    "source": "litemall v0.1.0, swagger group=wx, 人工校准",
+    "base": "http://localhost:8080",
+    "auth_header": "X-Litemall-Token",
+    "note": [
+      "springfox 导出的 swagger 把 @LoginUser Integer userId 误标成 body 参数，实际是从请求头取，已在契约里校正。",
+      "所有接口 HTTP 状态码恒为 200，业务结果放在响应体 errno 字段（litemall 的 ResponseUtil 约定）。",
+      "因此契约断言必须检查：HTTP 200 + errno 为整数 + errmsg 为字符串 + data 类型符合声明。"
+    ]
+  },
+  "endpoints": [
+    {
+      "id": "cart_add",
+      "method": "POST",
+      "path": "/wx/cart/add",
+      "auth": true,
+      "json": true,
+      "params": {
+        "goodsId":   {"in": "body", "type": "integer", "required": true},
+        "productId": {"in": "body", "type": "integer", "required": true},
+        "number":    {"in": "body", "type": "integer", "required": true, "min": 1}
+      },
+      "ok_errno": [0],
+      "ok_data": "integer"
+    },
+    {
+      "id": "cart_fastadd",
+      "method": "POST",
+      "path": "/wx/cart/fastadd",
+      "auth": true,
+      "json": true,
+      "params": {
+        "goodsId":   {"in": "body", "type": "integer", "required": true},
+        "productId": {"in": "body", "type": "integer", "required": true},
+        "number":    {"in": "body", "type": "integer", "required": true, "min": 1}
+      },
+      "ok_errno": [0],
+      "ok_data": "integer"
+    },
+    {
+      "id": "cart_update",
+      "method": "POST",
+      "path": "/wx/cart/update",
+      "auth": true,
+      "json": true,
+      "params": {
+        "id":        {"in": "body", "type": "integer", "required": true},
+        "goodsId":   {"in": "body", "type": "integer", "required": true},
+        "productId": {"in": "body", "type": "integer", "required": true},
+        "number":    {"in": "body", "type": "integer", "required": true, "min": 1}
+      },
+      "ok_errno": [0, 402],
+      "ok_data": "any"
+    },
+    {
+      "id": "cart_checkout",
+      "method": "GET",
+      "path": "/wx/cart/checkout",
+      "auth": true,
+      "params": {
+        "cartId":         {"in": "query", "type": "integer", "required": false},
+        "addressId":      {"in": "query", "type": "integer", "required": false},
+        "couponId":       {"in": "query", "type": "integer", "required": false},
+        "userCouponId":   {"in": "query", "type": "integer", "required": false},
+        "grouponRulesId": {"in": "query", "type": "integer", "required": false}
+      },
+      "ok_errno": [0],
+      "ok_data": "object"
+    },
+    {
+      "id": "order_submit",
+      "method": "POST",
+      "path": "/wx/order/submit",
+      "auth": true,
+      "json": true,
+      "params": {
+        "cartId":         {"in": "body", "type": "integer", "required": true},
+        "addressId":      {"in": "body", "type": "integer", "required": true},
+        "couponId":       {"in": "body", "type": "integer", "required": true},
+        "userCouponId":   {"in": "body", "type": "integer", "required": false},
+        "message":        {"in": "body", "type": "string",  "required": false},
+        "grouponRulesId": {"in": "body", "type": "integer", "required": false},
+        "grouponLinkId":  {"in": "body", "type": "integer", "required": false}
+      },
+      "ok_errno": [0, 402, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710],
+      "ok_data": "object"
+    },
+    {
+      "id": "order_list",
+      "method": "GET",
+      "path": "/wx/order/list",
+      "auth": true,
+      "params": {
+        "showType": {"in": "query", "type": "integer", "required": false},
+        "page":     {"in": "query", "type": "integer", "required": false},
+        "limit":    {"in": "query", "type": "integer", "required": false},
+        "sort":     {"in": "query", "type": "string",  "required": false},
+        "order":    {"in": "query", "type": "string",  "required": false}
+      },
+      "ok_errno": [0],
+      "ok_data": "object"
+    },
+    {
+      "id": "order_detail",
+      "method": "GET",
+      "path": "/wx/order/detail",
+      "auth": true,
+      "params": {
+        "orderId": {"in": "query", "type": "integer", "required": true}
+      },
+      "ok_errno": [0, 402, 403],
+      "ok_data": "object"
+    },
+    {
+      "id": "order_cancel",
+      "method": "POST",
+      "path": "/wx/order/cancel",
+      "auth": true,
+      "json": true,
+      "params": {
+        "orderId": {"in": "body", "type": "integer", "required": true}
+      },
+      "ok_errno": [0, 402, 740],
+      "ok_data": "any"
+    },
+    {
+      "id": "goods_detail",
+      "method": "GET",
+      "path": "/wx/goods/detail",
+      "auth": false,
+      "params": {
+        "id": {"in": "query", "type": "integer", "required": true}
+      },
+      "ok_errno": [0, 402],
+      "ok_data": "object"
+    },
+    {
+      "id": "goods_list",
+      "method": "GET",
+      "path": "/wx/goods/list",
+      "auth": false,
+      "params": {
+        "categoryId": {"in": "query", "type": "integer", "required": false},
+        "brandId":    {"in": "query", "type": "integer", "required": false},
+        "keyword":    {"in": "query", "type": "string",  "required": false},
+        "isNew":      {"in": "query", "type": "boolean", "required": false},
+        "isHot":      {"in": "query", "type": "boolean", "required": false},
+        "page":       {"in": "query", "type": "integer", "required": false},
+        "limit":      {"in": "query", "type": "integer", "required": false},
+        "sort":       {"in": "query", "type": "string",  "required": false},
+        "order":      {"in": "query", "type": "string",  "required": false}
+      },
+      "ok_errno": [0],
+      "ok_data": "object"
+    },
+    {
+      "id": "address_save",
+      "method": "POST",
+      "path": "/wx/address/save",
+      "auth": true,
+      "json": true,
+      "params": {
+        "name":          {"in": "body", "type": "string",  "required": true},
+        "tel":           {"in": "body", "type": "string",  "required": true},
+        "province":      {"in": "body", "type": "string",  "required": true},
+        "city":          {"in": "body", "type": "string",  "required": true},
+        "county":        {"in": "body", "type": "string",  "required": true},
+        "areaCode":      {"in": "body", "type": "string",  "required": true},
+        "addressDetail": {"in": "body", "type": "string",  "required": true},
+        "isDefault":     {"in": "body", "type": "boolean", "required": true}
+      },
+      "ok_errno": [0, 402],
+      "ok_data": "any"
+    },
+    {
+      "id": "auth_info",
+      "method": "GET",
+      "path": "/wx/auth/info",
+      "auth": true,
+      "params": {},
+      "ok_errno": [0],
+      "ok_data": "object"
+    }
+  ]
+}

@@ -46,14 +46,29 @@ public class JacksonUtil {
         return null;
     }
 
+    /**
+     * 取整型字段。
+     *
+     * <p>实验三缺陷 D-04：原实现用 {@code leaf.asInt()}，对任何非数值节点都静默返回 0。
+     * 例如 {@code cartId:"abc"} / {@code cartId:true} 都会变成 0，而 0 在
+     * {@code /wx/order/submit} 里的语义是「结算整个购物车」，非法输入因此被
+     * 悄悄放大成一次全购物车下单。这里改为严格判定：非数值节点一律返回 null，
+     * 由调用方按「参数缺失」处理。
+     */
     public static Integer parseInteger(String body, String field) {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode node;
         try {
             node = mapper.readTree(body);
             JsonNode leaf = node.get(field);
-            if (leaf != null)
-                return leaf.asInt();
+            if (leaf == null || leaf.isNull()) {
+                return null;
+            }
+            if (!leaf.isIntegralNumber()) {
+                logger.warn("字段 " + field + " 不是整型：" + leaf.toString());
+                return null;
+            }
+            return leaf.asInt();
         } catch (IOException e) {
             logger.error(e.getMessage(), e);
         }
