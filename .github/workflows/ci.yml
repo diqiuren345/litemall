@@ -1,0 +1,56 @@
+name: quality-gate
+
+# 实验四：CI/CD 质量门禁
+# 只做"能在无外部依赖的 runner 上稳定复现"的三件事：
+#   1. 全量编译（保证提交不会把主干编译坏）
+#   2. 单元测试（只跑 org.linlinjava.litemall.db.qa 下的用例，不需要 MySQL）
+#   3. JaCoCo 覆盖率门禁（CouponVerifyService 指令/分支覆盖率 < 85% 直接失败）
+#
+# SonarQube 扫描没有放进 CI：社区版需要常驻服务器与数据库，
+# 在 GitHub 免费 runner 上起一个 SonarQube 不现实，扫描仍在本地做并留截图。
+
+on:
+  push:
+    branches: [ master, 'demo/**' ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+
+      - name: Compile all modules
+        run: mvn -B -q -DskipTests compile
+
+      - name: Unit tests + coverage gate
+        run: >
+          mvn -B -pl litemall-db -am verify
+          -Dmaven.test.skip=false
+          -Dtest=CouponVerifyServiceTest
+          -DfailIfNoTests=false
+
+      - name: Upload JaCoCo report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: litemall-db/target/site/jacoco/
+          if-no-files-found: ignore
+
+      - name: Upload surefire reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: litemall-db/target/surefire-reports/
+          if-no-files-found: ignore

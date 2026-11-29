@@ -140,6 +140,42 @@
                         <phase>test</phase>
                         <goals><goal>report</goal></goals>
                     </execution>
+                    <!-- 质量门禁：CI 里跑 jacoco:check 时生效，本地 test 不受影响 -->
+                    <execution>
+                        <id>coverage-gate</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <!-- 只对实验二被单测覆盖的那个类做门禁；
+                                         BUNDLE 会把 litemall-db 里上千个生成类算进去，
+                                         覆盖率永远是个位数，门禁没有意义。 -->
+                                    <element>CLASS</element>
+                                    <includes>
+                                        <include>org.linlinjava.litemall.db.service.CouponVerifyService</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>INSTRUCTION</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.85</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.85</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                            <excludes>
+                                <!-- 只考核被单测覆盖的业务类，DAO/domain 是生成代码 -->
+                                <exclude>**/db/dao/**</exclude>
+                                <exclude>**/db/domain/**</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 

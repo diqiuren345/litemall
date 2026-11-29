@@ -3,6 +3,7 @@ package org.linlinjava.litemall.core.config;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.hibernate.validator.internal.engine.path.PathImpl;
+import org.linlinjava.litemall.core.util.BizException;
 import org.linlinjava.litemall.core.util.ResponseUtil;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -64,6 +65,19 @@ public class GlobalExceptionHandler {
             }
         }
         return ResponseUtil.badArgumentValue();
+    }
+
+    /**
+     * 业务校验未通过：返回明确的业务错误码，不当作系统故障。
+     *
+     * <p>异常已经穿出 {@code @Transactional} 边界，事务仍会回滚，
+     * 只是对外响应从 502「系统内部错误」变成可读的业务错误。</p>
+     */
+    @ExceptionHandler(BizException.class)
+    @ResponseBody
+    public Object bizHandler(BizException e) {
+        logger.warn("业务校验未通过 errno=" + e.getErrno() + " " + e.getMessage());
+        return ResponseUtil.fail(e.getErrno(), e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

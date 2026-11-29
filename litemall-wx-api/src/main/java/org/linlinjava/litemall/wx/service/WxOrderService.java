@@ -21,8 +21,11 @@ import org.linlinjava.litemall.core.system.SystemConfig;
 import org.linlinjava.litemall.core.task.TaskService;
 import org.linlinjava.litemall.core.util.DateTimeUtil;
 import org.linlinjava.litemall.core.util.JacksonUtil;
+import org.linlinjava.litemall.core.util.BizException;
 import org.linlinjava.litemall.core.util.ResponseUtil;
 import org.linlinjava.litemall.db.domain.*;
+import org.linlinjava.litemall.db.dao.OrderConcurrencyMapper;
+import org.linlinjava.litemall.wx.util.WxResponseCode;
 import org.linlinjava.litemall.db.service.*;
 import org.linlinjava.litemall.db.util.CouponUserConstant;
 import org.linlinjava.litemall.db.util.GrouponConstant;
@@ -110,6 +113,8 @@ public class WxOrderService {
     private TaskService taskService;
     @Autowired
     private LitemallAftersaleService aftersaleService;
+    @Autowired
+    private OrderConcurrencyMapper orderConcurrencyMapper;
 
     /**
      * 订单列表
@@ -259,6 +264,7 @@ public class WxOrderService {
     private static final String MSG_STOCK_NOT_ENOUGH = "下单的商品货品数量大于库存量";
     private static final String MSG_STOCK_DECREASE_FAIL = "商品货品库存减少失败";
     private static final String MSG_GROUPON_NOT_FOUND = "团购活动不存在";
+    private static final String MSG_COUPON_USED = "优惠券已被使用";
 
     @Transactional
     public Object submit(Integer userId, String body) {
@@ -270,6 +276,12 @@ public class WxOrderService {
         }
 
         SubmitParam param = SubmitParam.parse(body);
+
+        // 0. 串行化同一用户的并发下单（实验四 缺陷 C-01）
+        //    原实现全程"读—判—写"，同一份购物车被并发提交时会各写一笔订单。
+        //    这里先把该用户未删除的购物车行锁住：先到的事务提交后购物车已清空，
+        //    后到的请求会拿到空集，走"购物车为空"分支而不是再下一单。
+        orderConcurrencyMapper.lockUserCart(userId);
 
         // 1. 团购规则与参团资格校验
         Object grouponError = validateGroupon(userId, param);
@@ -508,10 +520,12 @@ public class WxOrderService {
             LitemallGoodsProduct product = productService.findById(productId);
             int remainNumber = product.getNumber() - goods.getNumber();
             if (remainNumber < 0) {
-                throw new RuntimeException(MSG_STOCK_NOT_ENOUGH);
+                throw new BizException(WxResponseCode.GOODS_NO_STOCK, MSG_STOCK_NOT_ENOUGH);
             }
+            // reduceStock 的 SQL 自带 number >= num 条件，返回 0 表示库存不足；
+            // 这是抢购失败的正常结果，不该对外表现为 502「系统内部错误」（缺陷 C-02）。
             if (productService.reduceStock(productId, goods.getNumber()) == 0) {
-                throw new RuntimeException(MSG_STOCK_DECREASE_FAIL);
+                throw new BizException(WxResponseCode.GOODS_NO_STOCK, MSG_STOCK_NOT_ENOUGH);
             }
         }
     }
@@ -534,10 +548,13 @@ public class WxOrderService {
         if (couponUser == null) {
             return;
         }
-        couponUser.setStatus(CouponUserConstant.STATUS_USED);
-        couponUser.setUsedTime(LocalDateTime.now());
-        couponUser.setOrderId(orderId);
-        couponUserService.update(couponUser);
+        // 条件更新：只有还是"未使用"时才核销。并发下若已被别的请求核销掉，
+        // 影响行数为 0，说明这一单不该享受这张券（实验四 缺陷 C-03）。
+        int affected = orderConcurrencyMapper.markCouponUsedIfUnused(
+                couponUser.getId(), CouponUserConstant.STATUS_USED, orderId);
+        if (affected == 0) {
+            throw new BizException(WxResponseCode.COUPON_CODE_INVALID, MSG_COUPON_USED);
+        }
     }
 
     /**
